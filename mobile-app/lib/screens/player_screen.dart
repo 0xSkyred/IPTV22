@@ -17,6 +17,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late VideoPlayerController _videoController;
   ChewieController? _chewieController;
   String? _currentSubtitle = "";
+  String? _errorMessage;
   
   @override
   void initState() {
@@ -29,25 +30,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _initializePlayer() async {
-    _videoController = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-    await _videoController.initialize();
-    
-    _chewieController = ChewieController(
-      videoPlayerController: _videoController,
-      autoPlay: true,
-      looping: false,
-      isLive: widget.type == 'live',
-      // Regra: Em VOD, permitimos seleção de múltiplas faixas de áudio se disponível
-      additionalOptions: (context) => [
-        OptionItem(
-          onTap: () => _showAudioSelector(),
-          iconData: Icons.audiotrack,
-          title: 'Idioma da Dublagem (IA)',
-        ),
-      ],
-    );
-    
-    setState(() {});
+    try {
+      _videoController = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+      await _videoController.initialize();
+
+      _videoController.addListener(() {
+        if (_videoController.value.hasError) {
+          debugPrint('[Player] VideoPlayer error: ${_videoController.value.errorDescription}');
+          if (mounted) {
+            setState(() {
+              _errorMessage = _videoController.value.errorDescription;
+            });
+          }
+        }
+      });
+      
+      _chewieController = ChewieController(
+        videoPlayerController: _videoController,
+        autoPlay: true,
+        looping: false,
+        isLive: widget.type == 'live',
+        additionalOptions: (context) => [
+          OptionItem(
+            onTap: () => _showAudioSelector(),
+            iconData: Icons.audiotrack,
+            title: 'Idioma da Dublagem (IA)',
+          ),
+        ],
+      );
+      
+      if (mounted) setState(() {});
+    } catch (e) {
+      debugPrint('[Player] Failed to initialize video player: $e');
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Falha ao carregar o vídeo: $e';
+        });
+      }
+    }
   }
 
   // --- BYPASS DE LATÊNCIA ---
@@ -99,9 +119,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
             aspectRatio: 16 / 9,
             child: Stack(
               children: [
-                _chewieController != null 
-                  ? Chewie(controller: _chewieController!)
-                  : const Center(child: CircularProgressIndicator()),
+                if (_errorMessage != null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: Colors.redAccent),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else if (_chewieController != null)
+                  Chewie(controller: _chewieController!)
+                else
+                  const Center(child: CircularProgressIndicator()),
                 
                 // Overlay de Legendas Inteligentes (LIVE)
                 if (widget.type == 'live' && _currentSubtitle != "")

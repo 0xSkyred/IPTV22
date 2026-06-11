@@ -22,6 +22,11 @@ class VideoProcessor {
   async startPipeline(jobId) {
     const job = this.jobs.get(jobId);
     
+    if (!job) {
+      console.error(`[VideoProcessor] startPipeline called with unknown jobId: ${jobId}`);
+      return;
+    }
+
     try {
       // 1. Audio Extraction (Mocking FFMpeg)
       job.progress = 25;
@@ -41,8 +46,9 @@ class VideoProcessor {
       job.progress = 100;
       job.resultUrl = 'https://cdn.example.com/processed/' + jobId + '/index.m3u8';
       
-      console.log(`✅ Job ${jobId} finished successfully.`);
+      console.log(`[VideoProcessor] Job ${jobId} finished successfully.`);
     } catch (err) {
+      console.error(`[VideoProcessor] Job ${jobId} failed:`, err.message, err.stack);
       job.status = 'failed';
       job.error = err.message;
     }
@@ -50,7 +56,13 @@ class VideoProcessor {
 
   sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
   
-  getJobStatus(jobId) { return this.jobs.get(jobId); }
+  getJobStatus(jobId) {
+    const job = this.jobs.get(jobId);
+    if (!job) {
+      return null;
+    }
+    return job;
+  }
 }
 
 module.exports = new VideoProcessor();
