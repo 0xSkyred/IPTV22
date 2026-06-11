@@ -36,6 +36,10 @@ module.exports = async (req, res, next) => {
     req.user = user;
     next();
   } catch (err) {
-    return res.status(401).json({ error: 'Token inválido ou expirado.' });
+    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Token inválido ou expirado.' });
+    }
+    console.error('[AUTH ERROR] Unexpected failure:', err.message);
+    return res.status(500).json({ error: 'Erro interno na autenticação.' });
   }
 };

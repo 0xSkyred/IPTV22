@@ -31,20 +31,20 @@ const dubbingWorker = new Worker('dubbing-queue', async job => {
         .on('end', resolve)
         .on('error', reject);
     });
-    await db.query('UPDATE processing_jobs SET progress = 30 WHERE id = $3', [jobId]);
+    await db.query('UPDATE processing_jobs SET progress = 30 WHERE id = $1', [jobId]);
 
     // 3. TRANSCRIÇÃO COM FASTER-WHISPER (GPU)
     // Chamamos o script Python que carrega o modelo na VRAM
     console.log(`[AI] Iniciando Whisper para o job ${jobId}`);
     const transcriptionPath = path.join(tempDir, 'transcript.json');
     await runPythonScript('whisper_proc.py', [audioPath, transcriptionPath]);
-    await db.query('UPDATE processing_jobs SET progress = 60 WHERE id = $3', [jobId]);
+    await db.query('UPDATE processing_jobs SET progress = 60 WHERE id = $1', [jobId]);
 
     // 4. GERAÇÃO DE TTS (EX: ELEVENLABS OU COQUI)
     // Simulando chamada para API ou binário local
     const dubbedAudioPath = path.join(tempDir, 'dubbed.mp3');
     await generateTTS(transcriptionPath, dubbedAudioPath, targetLang);
-    await db.query('UPDATE processing_jobs SET progress = 80 WHERE id = $3', [jobId]);
+    await db.query('UPDATE processing_jobs SET progress = 80 WHERE id = $1', [jobId]);
 
     // 5. REMUX & UPLOAD PARA S3
     const finalUrl = await s3.uploadFile(dubbedAudioPath, `dubs/${jobId}.mp3`);
@@ -71,7 +71,18 @@ const dubbingWorker = new Worker('dubbing-queue', async job => {
 function runPythonScript(scriptName, args) {
   return new Promise((resolve, reject) => {
     const py = spawn('python3', [path.join(__dirname, scriptName), ...args]);
-    py.on('close', (code) => code === 0 ? resolve() : reject(new Error('Python script failed')));
+    let stderr = '';
+    py.stderr.on('data', (data) => { stderr += data.toString(); });
+    py.on('close', (code) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`Python script "${scriptName}" exited with code ${code}: ${stderr.trim()}`));
+      }
+    });
+    py.on('error', (err) => {
+      reject(new Error(`Failed to spawn Python script "${scriptName}": ${err.message}`));
+    });
   });
 }
 

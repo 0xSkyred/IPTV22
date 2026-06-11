@@ -7,19 +7,46 @@ const VideoPlayer = ({ url, type }) => {
   const videoRef = useRef(null);
   
   useEffect(() => {
-    if (Hls.isSupported() && videoRef.current) {
-      const hls = new Hls();
-      hls.loadSource(url);
-      hls.attachMedia(videoRef.current);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        videoRef.current.play();
+    if (!Hls.isSupported() || !videoRef.current) return;
+
+    const hls = new Hls();
+    hls.loadSource(url);
+    hls.attachMedia(videoRef.current);
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      videoRef.current.play().catch((err) => {
+        console.warn('[Player] Autoplay blocked:', err.message);
       });
-      
-      // Detecção de Tags CUE (Anúncios SSAI)
-      hls.on(Hls.Events.FRAG_PARSING_METADATA, (event, data) => {
-        console.log('Detected Metadata (SSAI Cues):', data);
-      });
-    }
+    });
+
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      console.error('[Player] HLS error:', data.type, data.details);
+      if (data.fatal) {
+        switch (data.type) {
+          case Hls.ErrorTypes.NETWORK_ERROR:
+            console.error('[Player] Fatal network error, attempting recovery...');
+            hls.startLoad();
+            break;
+          case Hls.ErrorTypes.MEDIA_ERROR:
+            console.error('[Player] Fatal media error, attempting recovery...');
+            hls.recoverMediaError();
+            break;
+          default:
+            console.error('[Player] Unrecoverable error, destroying HLS instance.');
+            hls.destroy();
+            break;
+        }
+      }
+    });
+
+    // Detecção de Tags CUE (Anúncios SSAI)
+    hls.on(Hls.Events.FRAG_PARSING_METADATA, (event, data) => {
+      console.log('Detected Metadata (SSAI Cues):', data);
+    });
+
+    return () => {
+      hls.destroy();
+    };
   }, [url]);
 
   return (
