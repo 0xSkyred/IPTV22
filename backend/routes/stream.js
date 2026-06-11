@@ -4,12 +4,47 @@ const videoProcessor = require('../services/videoProcessor');
 const authMiddleware = require('../middleware/auth');
 const axios = require('axios');
 
+
+/**
+ * Validates that a URL is a safe, external HLS manifest URL.
+ * Blocks internal IPs, metadata endpoints, and non-HTTP(S) schemes.
+ */
+function isSafeUrl(input) {
+  try {
+    const parsed = new URL(input);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const hostname = parsed.hostname;
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '0.0.0.0' ||
+      hostname.startsWith('10.') ||
+      hostname.startsWith('192.168.') ||
+      hostname.startsWith('172.') ||
+      hostname === '169.254.169.254' ||
+      hostname === '[::1]' ||
+      hostname.endsWith('.internal') ||
+      hostname.endsWith('.local')
+    ) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * POST /api/stream/process
  * Logic: Live bypasses heavy AI to keep latency < 500ms. VOD goes to async queue.
  */
 router.post('/process', authMiddleware, async (req, res) => {
   const { streamUrl, type, features, userId } = req.body;
+
+  if (!streamUrl || typeof streamUrl !== 'string' || !isSafeUrl(streamUrl)) {
+    return res.status(400).json({ error: 'URL de stream inválida ou não permitida.' });
+  }
+  if (!type || (type !== 'live' && type !== 'vod')) {
+    return res.status(400).json({ error: 'Tipo de stream inválido. Use "live" ou "vod".' });
+  }
 
   if (type === 'live') {
     // BYPASS: AI audio dubbing is disabled for live to avoid 3-8s latency
@@ -38,10 +73,13 @@ router.post('/process', authMiddleware, async (req, res) => {
  * SSAI (Server Side Ad Insertion) Proxy
  * Injects #EXT-X-CUE tags into original manifest
  */
-router.get('/proxy/manifest', async (req, res) => {
+router.get('/proxy/manifest', authMiddleware, async (req, res) => {
   try {
-    const { url } = req.query;
-    const response = await axios.get(url);
+    const { url: manifestUrl } = req.query;
+    if (!manifestUrl || typeof manifestUrl !== 'string' || !isSafeUrl(manifestUrl)) {
+      return res.status(400).json({ error: 'URL de manifesto inválida ou não permitida.' });
+    }
+    const response = await axios.get(manifestUrl, { timeout: 10000 });
     let manifest = response.data;
 
     // SSAI Logic: Inject Ad markers every X segments or based on cues

@@ -7,6 +7,6 @@ class AppConfig {
   static const int connectTimeout = 15000;
   static const int receiveTimeout = 15000;
 
-  // Chaves de Terceiros (Produção)
-  static const String stripePublishableKey = "pk_live_your_key";
+  // Chaves de Terceiros - carregar de variável de ambiente ou configuração segura
+  static const String stripePublishableKey = String.fromEnvironment('STRIPE_PUBLISHABLE_KEY');
 }

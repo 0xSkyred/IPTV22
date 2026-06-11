@@ -10,7 +10,7 @@ module.exports = {
     const start = Date.now();
     return pool.query(text, params).then(res => {
       const duration = Date.now() - start;
-      console.log(`[DB] Executed query in ${duration}ms`, { text, rows: res.rowCount });
+      console.log(`[DB] Query completed in ${duration}ms`, { rows: res.rowCount });
       return res;
     });
   },
