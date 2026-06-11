@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Hls from 'hls.js';
-import { Settings, Play, Activity, ShieldAlert, BarChart3, Database } from 'lucide-react';
+import { Play, Activity, ShieldAlert, BarChart3, Database } from 'lucide-react';
+import NavButton from './components/NavButton';
+import StatCard from './components/StatCard';
+import LogItem from './components/LogItem';
+import { DEMO_STREAMS } from './constants';
 
 // --- COMPONENTE PLAYER ---
 const VideoPlayer = ({ url, type }) => {
@@ -32,13 +36,17 @@ const VideoPlayer = ({ url, type }) => {
   );
 };
 
+// --- NAV ITEMS CONFIG ---
+const NAV_ITEMS = [
+  { tab: 'dashboard', icon: BarChart3, label: 'Dashboard' },
+  { tab: 'streams', icon: Play, label: 'Meus Streams' },
+  { tab: 'quota', icon: Database, label: 'Controle de Quota' },
+];
+
 // --- DASHBOARD PRINCIPAL ---
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [streams, setStreams] = useState([
-    { id: 1, name: 'Futebol - Premier League', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', type: 'live' },
-    { id: 2, name: 'Filme: Interstellar', url: 'https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8', type: 'vod' }
-  ]);
+  const [streams] = useState(DEMO_STREAMS);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans flex">
@@ -50,15 +58,15 @@ export default function App() {
         </div>
         
         <nav className="space-y-2 flex-1">
-          <button onClick={() => setActiveTab('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${activeTab === 'dashboard' ? 'bg-orange-600 text-white shadow-lg shadow-orange-900/20' : 'text-slate-400 hover:bg-slate-800'}`}>
-            <BarChart3 size={20} /> Dashboard
-          </button>
-          <button onClick={() => setActiveTab('streams')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${activeTab === 'streams' ? 'bg-orange-600 text-white shadow-lg shadow-orange-900/20' : 'text-slate-400 hover:bg-slate-800'}`}>
-            <Play size={20} /> Meus Streams
-          </button>
-          <button onClick={() => setActiveTab('quota')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${activeTab === 'quota' ? 'bg-orange-600 text-white shadow-lg shadow-orange-900/20' : 'text-slate-400 hover:bg-slate-800'}`}>
-            <Database size={20} /> Controle de Quota
-          </button>
+          {NAV_ITEMS.map(({ tab, icon, label }) => (
+            <NavButton
+              key={tab}
+              label={label}
+              icon={icon}
+              isActive={activeTab === tab}
+              onClick={() => setActiveTab(tab)}
+            />
+          ))}
         </nav>
       </aside>
 
@@ -79,34 +87,22 @@ export default function App() {
 
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800">
-                <div className="flex justify-between text-slate-500 mb-4">
-                  <span className="text-sm font-bold uppercase tracking-wider">Quota Mensal</span>
-                  <Database size={18} />
-                </div>
+              <StatCard title="Quota Mensal" icon={Database}>
                 <div className="text-4xl font-bold mb-2">10h / 10h</div>
                 <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                   <div className="bg-orange-500 w-1/4 h-full"></div>
                 </div>
                 <p className="text-xs text-slate-500 mt-3">Você usou 25% do seu orçamento de processamento.</p>
-              </div>
+              </StatCard>
               
-              <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800">
-                <div className="flex justify-between text-slate-500 mb-4">
-                  <span className="text-sm font-bold uppercase tracking-wider">Latência Live</span>
-                  <Activity size={18} />
-                </div>
+              <StatCard title="Latência Live" icon={Activity}>
                 <div className="text-4xl font-bold text-green-400 mb-2">120ms</div>
                 <p className="text-xs text-slate-500">Média global de bypass (sem dublagem).</p>
-              </div>
+              </StatCard>
 
-              <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 border-orange-500/20 bg-orange-500/5">
-                <div className="flex justify-between text-orange-500 mb-4">
-                  <span className="text-sm font-bold uppercase tracking-wider">Atenção</span>
-                  <ShieldAlert size={18} />
-                </div>
+              <StatCard title="Atenção" icon={ShieldAlert} variant="alert">
                 <p className="text-sm text-orange-200">2 jobs de VOD estão na fila. O processador local está em 60% de uso.</p>
-              </div>
+              </StatCard>
             </div>
 
             {/* Main Section */}
@@ -125,20 +121,18 @@ export default function App() {
               <section className="bg-slate-900 rounded-3xl p-8 border border-slate-800">
                 <h3 className="text-xl font-bold mb-6">Logs de Processamento (VOD)</h3>
                 <div className="space-y-4 font-mono text-sm">
-                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
-                    <div>
-                      <div className="text-slate-100 font-bold">Interstellar_PTBR.mp4</div>
-                      <div className="text-slate-500 text-xs mt-1">UUID: job_9982-x3</div>
-                    </div>
-                    <span className="px-2 py-1 bg-blue-500/10 text-blue-400 rounded text-xs">Processando (75%)</span>
-                  </div>
-                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
-                    <div>
-                      <div className="text-slate-100 font-bold">Nature_Wild_ES.mp4</div>
-                      <div className="text-slate-500 text-xs mt-1">UUID: job_2210-a1</div>
-                    </div>
-                    <span className="px-2 py-1 bg-green-500/10 text-green-400 rounded text-xs">Concluído</span>
-                  </div>
+                  <LogItem
+                    title="Interstellar_PTBR.mp4"
+                    jobId="job_9982-x3"
+                    status="processing"
+                    statusLabel="Processando (75%)"
+                  />
+                  <LogItem
+                    title="Nature_Wild_ES.mp4"
+                    jobId="job_2210-a1"
+                    status="completed"
+                    statusLabel="Concluído"
+                  />
                 </div>
               </section>
             </div>

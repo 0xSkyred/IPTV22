@@ -3,8 +3,8 @@ const { spawn } = require('child_process');
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
 const fs = require('fs');
-const db = require('./db'); // Conexão Postgres
 const s3 = require('./s3'); // Client S3/Minio
+const { updateJobProgress, updateJobStatus } = require('./jobUpdater');
 
 // Configuração da Fila no Redis
 const dubbingQueue = new Queue('dubbing-queue', { connection: { host: 'redis', port: 6379 } });
@@ -20,7 +20,7 @@ const dubbingWorker = new Worker('dubbing-queue', async job => {
     if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
     
     // 1. ATUALIZAR STATUS NO BANCO
-    await db.query('UPDATE processing_jobs SET status = $1, progress = $2 WHERE id = $3', ['processing', 10, jobId]);
+    await updateJobStatus(jobId, { status: 'processing', progress: 10 });
 
     // 2. EXTRAIR ÁUDIO ORIGINAL (FFMPEG REAL)
     const audioPath = path.join(tempDir, 'original.wav');
@@ -31,27 +31,24 @@ const dubbingWorker = new Worker('dubbing-queue', async job => {
         .on('end', resolve)
         .on('error', reject);
     });
-    await db.query('UPDATE processing_jobs SET progress = 30 WHERE id = $3', [jobId]);
+    await updateJobProgress(jobId, 30);
 
     // 3. TRANSCRIÇÃO COM FASTER-WHISPER (GPU)
-    // Chamamos o script Python que carrega o modelo na VRAM
     console.log(`[AI] Iniciando Whisper para o job ${jobId}`);
     const transcriptionPath = path.join(tempDir, 'transcript.json');
     await runPythonScript('whisper_proc.py', [audioPath, transcriptionPath]);
-    await db.query('UPDATE processing_jobs SET progress = 60 WHERE id = $3', [jobId]);
+    await updateJobProgress(jobId, 60);
 
     // 4. GERAÇÃO DE TTS (EX: ELEVENLABS OU COQUI)
-    // Simulando chamada para API ou binário local
     const dubbedAudioPath = path.join(tempDir, 'dubbed.mp3');
     await generateTTS(transcriptionPath, dubbedAudioPath, targetLang);
-    await db.query('UPDATE processing_jobs SET progress = 80 WHERE id = $3', [jobId]);
+    await updateJobProgress(jobId, 80);
 
     // 5. REMUX & UPLOAD PARA S3
     const finalUrl = await s3.uploadFile(dubbedAudioPath, `dubs/${jobId}.mp3`);
     
     // 6. FINALIZAR NO BANCO
-    await db.query('UPDATE processing_jobs SET status = $1, progress = $2, s3_output_url = $3, completed_at = NOW() WHERE id = $4', 
-      ['completed', 100, finalUrl, jobId]);
+    await updateJobStatus(jobId, { status: 'completed', progress: 100, s3OutputUrl: finalUrl });
 
     // Limpar arquivos temporários
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -60,7 +57,7 @@ const dubbingWorker = new Worker('dubbing-queue', async job => {
 
   } catch (error) {
     console.error(`[AI ERROR] Job ${jobId} falhou:`, error.message);
-    await db.query('UPDATE processing_jobs SET status = $1, error_message = $2 WHERE id = $3', ['failed', error.message, jobId]);
+    await updateJobStatus(jobId, { status: 'failed', errorMessage: error.message });
     throw error;
   }
 }, { connection: { host: 'redis', port: 6379 } });
